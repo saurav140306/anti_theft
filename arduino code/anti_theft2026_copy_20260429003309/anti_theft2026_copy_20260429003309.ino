@@ -3,8 +3,22 @@
 
 // =====================================================
 // Nano ESP32 + MPU9250 + Buzzer Anti-Theft Alarm
-// Peace Sign Disarm + Auto Rearm After 30 Seconds
+// Peace Sign Disarm + Silent Auto Rearm After 30 Seconds
 // =====================================================
+//
+// Wiring:
+// MPU9250 VCC -> Nano ESP32 3.3V
+// MPU9250 GND -> Nano ESP32 GND
+// MPU9250 SDA -> Nano ESP32 A4 / SDA
+// MPU9250 SCL -> Nano ESP32 A5 / SCL
+//
+// Buzzer + -> Nano ESP32 D6
+// Buzzer - -> Nano ESP32 GND
+//
+// Serial commands from Python:
+// ARM    -> arm system and recalibrate baseline
+// DISARM -> stop buzzer and disarm system
+// RESET  -> stop buzzer, keep armed, and recalibrate baseline
 
 #define BUZZER_PIN 6
 
@@ -158,13 +172,37 @@ void forceResetAndRecalibrate() {
   Serial.println("STATUS: ARMED");
 }
 
+void autoRearmAndRecalibrate() {
+  Serial.println("STATUS: AUTO_REARMING_AFTER_30_SECONDS");
+  Serial.println("STATUS: AUTO_RECALIBRATING_BASELINE");
+
+  stopBuzzer();
+
+  // Temporarily disable alarm while recalibrating
+  alarmArmed = false;
+  alarmTriggered = false;
+  disarmedByPeaceSign = false;
+
+  // Use the current position as the new safe baseline
+  calibrateBaseline();
+
+  // Arm again silently from this new baseline
+  alarmArmed = true;
+  alarmTriggered = false;
+  disarmedByPeaceSign = false;
+  disarmTime = 0;
+
+  stopBuzzer();
+
+  Serial.println("STATUS: ARMED");
+}
+
 void handleAutoRearm() {
   if (!alarmArmed && disarmedByPeaceSign && disarmTime > 0) {
     unsigned long elapsed = millis() - disarmTime;
 
     if (elapsed >= AUTO_REARM_DELAY_MS) {
-      Serial.println("STATUS: AUTO_REARMING_AFTER_30_SECONDS");
-      forceArmAndRecalibrate();
+      autoRearmAndRecalibrate();
     }
   }
 }
