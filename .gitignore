@@ -2,18 +2,19 @@ __pycache__/
 *.pyc
 *.csv
 
-# Virtual environment
+# Virtual environment — dependencies belong in requirements.txt only
 .venv/
 
-# MediaPipe model (large binary, shouldn't be in git)
+# MediaPipe model binary — download separately from MediaPipe model cards
 hand_landmarker.task
 
-# VS Code / editor settings
+# WiFi credentials — NEVER commit this
+secrets.h
+
+# Editor settings
 .vscode/
+.idea/
 
 # OS junk
 .DS_Store
 Thumbs.db
-
-# Sensitive config (if you ever put WiFi credentials in here)
-config_local.py
