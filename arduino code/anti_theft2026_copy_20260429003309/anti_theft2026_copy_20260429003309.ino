@@ -3,22 +3,8 @@
 
 // =====================================================
 // Nano ESP32 + MPU9250 + Buzzer Anti-Theft Alarm
-// Integrated with Python Peace Sign Detection
+// Peace Sign Disarm + Auto Rearm After 30 Seconds
 // =====================================================
-//
-// Wiring:
-// MPU9250 VCC -> Nano ESP32 3.3V
-// MPU9250 GND -> Nano ESP32 GND
-// MPU9250 SDA -> Nano ESP32 A4 / SDA
-// MPU9250 SCL -> Nano ESP32 A5 / SCL
-//
-// Buzzer + -> Nano ESP32 D6
-// Buzzer - -> Nano ESP32 GND
-//
-// Serial commands from Python:
-// ARM    -> arm system and recalibrate baseline
-// DISARM -> stop buzzer and disarm system
-// RESET  -> stop buzzer, keep armed, and recalibrate baseline
 
 #define BUZZER_PIN 6
 
@@ -26,6 +12,9 @@
 #define SAMPLE_DELAY_MS 100
 #define STATUS_PRINT_DELAY_MS 500
 #define BUZZER_FREQUENCY 2000
+
+// Auto re-arm after disarm
+#define AUTO_REARM_DELAY_MS 30000
 
 MPU9250_asukiaaa mpu;
 
@@ -42,14 +31,14 @@ bool alarmTriggered = false;
 bool disarmedByPeaceSign = false;
 
 unsigned long lastStatusPrint = 0;
+unsigned long disarmTime = 0;
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
   pinMode(BUZZER_PIN, OUTPUT);
-  noTone(BUZZER_PIN);
-  digitalWrite(BUZZER_PIN, LOW);
+  stopBuzzer();
 
   Wire.begin();
 
@@ -58,7 +47,8 @@ void setup() {
 
   Serial.println("============================================");
   Serial.println("NANO ESP32 ANTI-THEFT SYSTEM STARTING");
-  Serial.println("SYSTEM WILL START ARMED");
+  Serial.println("SYSTEM STARTS ARMED");
+  Serial.println("AUTO RE-ARM AFTER 30 SECONDS");
   Serial.println("============================================");
 
   Serial.println("Keep the device completely still.");
@@ -70,6 +60,9 @@ void setup() {
   alarmArmed = true;
   alarmTriggered = false;
   disarmedByPeaceSign = false;
+  disarmTime = 0;
+
+  stopBuzzer();
 
   Serial.println("Calibration complete.");
   Serial.println("STATUS: ARMED");
@@ -79,21 +72,20 @@ void setup() {
 void loop() {
   readSerialCommands();
 
+  handleAutoRearm();
+
   readMPU();
 
   float movementAmount = calculateMovement();
 
-  if (alarmArmed && !disarmedByPeaceSign) {
-    if (movementAmount > MOTION_THRESHOLD) {
-      alarmTriggered = true;
-    }
+  if (alarmArmed && !disarmedByPeaceSign && movementAmount > MOTION_THRESHOLD) {
+    alarmTriggered = true;
   }
 
   if (alarmTriggered && alarmArmed && !disarmedByPeaceSign) {
-    tone(BUZZER_PIN, BUZZER_FREQUENCY);
+    startBuzzer();
   } else {
-    noTone(BUZZER_PIN);
-    digitalWrite(BUZZER_PIN, LOW);
+    stopBuzzer();
   }
 
   printStatus(movementAmount);
@@ -101,53 +93,113 @@ void loop() {
   delay(SAMPLE_DELAY_MS);
 }
 
+void startBuzzer() {
+  tone(BUZZER_PIN, BUZZER_FREQUENCY);
+}
+
+void stopBuzzer() {
+  noTone(BUZZER_PIN);
+  digitalWrite(BUZZER_PIN, LOW);
+}
+
+void forceDisarm() {
+  alarmArmed = false;
+  alarmTriggered = false;
+  disarmedByPeaceSign = true;
+  disarmTime = millis();
+
+  stopBuzzer();
+}
+
+void forceArmAndRecalibrate() {
+  disarmedByPeaceSign = false;
+  alarmArmed = true;
+  alarmTriggered = false;
+  disarmTime = 0;
+
+  stopBuzzer();
+
+  Serial.println("STATUS: ARMING");
+  Serial.println("Keep the device still for recalibration...");
+
+  calibrateBaseline();
+
+  disarmedByPeaceSign = false;
+  alarmArmed = true;
+  alarmTriggered = false;
+  disarmTime = 0;
+
+  stopBuzzer();
+
+  Serial.println("STATUS: ARMED");
+}
+
+void forceResetAndRecalibrate() {
+  disarmedByPeaceSign = false;
+  alarmArmed = true;
+  alarmTriggered = false;
+  disarmTime = 0;
+
+  stopBuzzer();
+
+  Serial.println("STATUS: RESETTING");
+  Serial.println("Keep the device still for recalibration...");
+
+  calibrateBaseline();
+
+  disarmedByPeaceSign = false;
+  alarmArmed = true;
+  alarmTriggered = false;
+  disarmTime = 0;
+
+  stopBuzzer();
+
+  Serial.println("STATUS: RESET_COMPLETE_ARMED");
+  Serial.println("STATUS: ARMED");
+}
+
+void handleAutoRearm() {
+  if (!alarmArmed && disarmedByPeaceSign && disarmTime > 0) {
+    unsigned long elapsed = millis() - disarmTime;
+
+    if (elapsed >= AUTO_REARM_DELAY_MS) {
+      Serial.println("STATUS: AUTO_REARMING_AFTER_30_SECONDS");
+      forceArmAndRecalibrate();
+    }
+  }
+}
+
 void readSerialCommands() {
-  if (Serial.available() > 0) {
+  while (Serial.available() > 0) {
     String command = Serial.readStringUntil('\n');
     command.trim();
     command.toUpperCase();
 
+    if (command.length() == 0) {
+      return;
+    }
+
     if (command == "ARM") {
-      disarmedByPeaceSign = false;
-      alarmArmed = true;
-      alarmTriggered = false;
-
-      noTone(BUZZER_PIN);
-      digitalWrite(BUZZER_PIN, LOW);
-
-      Serial.println("STATUS: ARMING");
-      Serial.println("Keep the device still for recalibration...");
-      calibrateBaseline();
-      Serial.println("STATUS: ARMED");
+      Serial.println("COMMAND_RECEIVED: ARM");
+      forceArmAndRecalibrate();
     }
 
     else if (command == "DISARM") {
-      alarmArmed = false;
-      alarmTriggered = false;
-      disarmedByPeaceSign = true;
-
-      noTone(BUZZER_PIN);
-      digitalWrite(BUZZER_PIN, LOW);
-
+      Serial.println("COMMAND_RECEIVED: DISARM");
+      forceDisarm();
       Serial.println("STATUS: DISARMED_BY_PEACE_SIGN");
+      Serial.println("STATUS: AUTO_REARM_TIMER_STARTED_30_SECONDS");
     }
 
     else if (command == "RESET") {
-      disarmedByPeaceSign = false;
-      alarmArmed = true;
-      alarmTriggered = false;
-
-      noTone(BUZZER_PIN);
-      digitalWrite(BUZZER_PIN, LOW);
-
-      Serial.println("STATUS: RESETTING");
-      Serial.println("Keep the device still for recalibration...");
-      calibrateBaseline();
-      Serial.println("STATUS: RESET_COMPLETE_ARMED");
-      Serial.println("STATUS: ARMED");
+      Serial.println("COMMAND_RECEIVED: RESET");
+      forceResetAndRecalibrate();
     }
 
     else {
+      Serial.print("COMMAND_RECEIVED: ");
+      Serial.println(command);
+
       Serial.print("STATUS: UNKNOWN_COMMAND ");
       Serial.println(command);
     }
@@ -223,6 +275,20 @@ void printStatus(float movementAmount) {
     Serial.print(disarmedByPeaceSign ? "YES" : "NO");
 
     Serial.print(" | ALARM: ");
-    Serial.println(alarmTriggered ? "YES" : "NO");
+    Serial.print(alarmTriggered ? "YES" : "NO");
+
+    if (!alarmArmed && disarmedByPeaceSign && disarmTime > 0) {
+      unsigned long remaining = 0;
+
+      if (millis() - disarmTime < AUTO_REARM_DELAY_MS) {
+        remaining = (AUTO_REARM_DELAY_MS - (millis() - disarmTime)) / 1000;
+      }
+
+      Serial.print(" | REARM_IN: ");
+      Serial.print(remaining);
+      Serial.print("s");
+    }
+
+    Serial.println();
   }
 }

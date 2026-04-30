@@ -16,7 +16,7 @@ def draw_dashboard(
     debug_enabled,
     esp32_connected,
     armed_state,
-    disarmed_sent,
+    disarmed_confirmed,
 ):
     state = risk["state"]
     score = risk["score"]
@@ -34,8 +34,7 @@ def draw_dashboard(
     white = (255, 255, 255)
     pink = (255, 0, 255)
 
-    # Small top-left dashboard
-    cv2.rectangle(frame, (10, 10), (340, 145), (0, 0, 0), -1)
+    cv2.rectangle(frame, (10, 10), (350, 145), (0, 0, 0), -1)
 
     if detection["peace_sign_detected"]:
         detection_status = "PEACE"
@@ -52,12 +51,12 @@ def draw_dashboard(
 
     esp32_status = "ESP32 OK" if esp32_connected else "NO ESP32"
 
-    if disarmed_sent:
+    if disarmed_confirmed:
         alarm_status = "DISARMED"
     elif armed_state:
         alarm_status = "ARMED"
     else:
-        alarm_status = "READY"
+        alarm_status = "UNKNOWN"
 
     cv2.putText(
         frame,
@@ -121,17 +120,17 @@ def main():
 
     peace_start_time = None
     peace_frame_count = 0
-    last_disarm_time = 0
+    last_disarm_attempt_time = 0
 
     armed_state = False
-    disarmed_sent = False
+    disarmed_confirmed = False
 
     # Arm ESP32 immediately when Python starts
     if esp32.connected and getattr(config, "AUTO_ARM_ON_START", True):
         print("Auto-arming ESP32...")
         esp32.send_command("ARM")
         armed_state = True
-        disarmed_sent = False
+        disarmed_confirmed = False
         time.sleep(1)
 
     if not camera.open_camera():
@@ -159,28 +158,48 @@ def main():
         frame, detection = detector.process_frame(frame)
         risk = risk_engine.calculate_risk(detection)
 
-        # Read ESP32 messages
+        # Read ESP32 messages.
+        # IMPORTANT:
+        # Only trust exact STATUS lines.
+        # Do NOT treat "DISARMED: NO" as a real disarm.
         for line in esp32.read_lines():
             print("ESP32:", line)
 
-            if "DISARMED" in line:
-                armed_state = False
-                disarmed_sent = True
+            if "COMMAND_RECEIVED: DISARM" in line:
+                print("ESP32 received DISARM command.")
 
-            elif "ARMED" in line:
+            elif "COMMAND_RECEIVED: ARM" in line:
+                print("ESP32 received ARM command.")
+
+            elif "COMMAND_RECEIVED: RESET" in line:
+                print("ESP32 received RESET command.")
+
+            elif "STATUS: DISARMED_BY_PEACE_SIGN" in line:
+                print("ESP32 confirmed disarm.")
+                armed_state = False
+                disarmed_confirmed = True
+
+            elif "STATUS: ARMED" in line:
+                print("ESP32 confirmed armed.")
                 armed_state = True
-                disarmed_sent = False
+                disarmed_confirmed = False
+
+            elif "STATUS: RESET_COMPLETE_ARMED" in line:
+                print("ESP32 confirmed reset and armed.")
+                armed_state = True
+                disarmed_confirmed = False
 
         current_time = time.time()
 
-        # Peace sign disarm logic
+        # Disarm ONLY from MediaPipe hand-landmark peace sign.
+        # This does not use fallback/face/background/object detection.
         if detection.get("peace_sign_detected", False):
             peace_frame_count += 1
 
             cv2.putText(
                 frame,
                 f"Peace Frames: {peace_frame_count}/{config.PEACE_SIGN_MIN_CONFIDENCE_FRAMES}",
-                (20, 170),
+                (20, 190),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.55,
                 (255, 0, 255),
@@ -196,30 +215,20 @@ def main():
                 cv2.putText(
                     frame,
                     f"Peace Hold: {held_time:.1f}s / {config.PEACE_SIGN_HOLD_SECONDS}s",
-                    (20, 195),
+                    (20, 215),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.55,
                     (255, 0, 255),
                     2,
                 )
 
-                cooldown_done = (
-                    current_time - last_disarm_time
-                    > config.PEACE_SIGN_COOLDOWN_SECONDS
-                )
-
-                if (
-                    held_time >= config.PEACE_SIGN_HOLD_SECONDS
-                    and not disarmed_sent
-                    and cooldown_done
-                ):
-                    print("Peace sign accepted. Sending DISARM to ESP32...")
-                    sent = esp32.send_command("DISARM")
-
-                    if sent:
-                        disarmed_sent = True
-                        armed_state = False
-                        last_disarm_time = current_time
+                # Keep sending DISARM once per second while peace sign is held
+                # until ESP32 confirms "STATUS: DISARMED_BY_PEACE_SIGN".
+                if held_time >= config.PEACE_SIGN_HOLD_SECONDS and not disarmed_confirmed:
+                    if current_time - last_disarm_attempt_time > 1.0:
+                        print("Peace sign accepted. Sending DISARM to ESP32...")
+                        esp32.send_command("DISARM")
+                        last_disarm_attempt_time = current_time
 
         else:
             peace_frame_count = 0
@@ -235,7 +244,7 @@ def main():
             detector.show_debug,
             esp32.connected,
             armed_state,
-            disarmed_sent,
+            disarmed_confirmed,
         )
 
         cv2.imshow("MediaPipe Hand Anti-Theft System", frame)
@@ -263,7 +272,7 @@ def main():
 
             if sent:
                 armed_state = True
-                disarmed_sent = False
+                disarmed_confirmed = False
                 peace_start_time = None
                 peace_frame_count = 0
 
@@ -273,7 +282,7 @@ def main():
 
             if sent:
                 armed_state = True
-                disarmed_sent = False
+                disarmed_confirmed = False
                 peace_start_time = None
                 peace_frame_count = 0
 

@@ -115,41 +115,79 @@ class HandDetector:
         self.previous_centers = current_centers
         return rapid_motion
 
-    def is_finger_up(self, landmarks, tip_id, pip_id, margin=0.04):
-        """
-        Finger is only considered up if the fingertip is clearly above the joint.
-        In image coordinates, smaller y means higher.
-        Higher margin = less sensitive.
-        """
-        return landmarks[tip_id].y < landmarks[pip_id].y - margin
-
     def detect_peace_sign(self, landmarks):
         """
-        Less-sensitive peace sign:
-        - Index clearly up
-        - Middle clearly up
-        - Ring clearly down
-        - Pinky clearly down
-        - Thumb ignored
+        Peace sign detection using ONLY MediaPipe hand landmarks.
+
+        This ignores:
+        - face
+        - background
+        - fallback green boxes
+        - protected zone
+        - random objects
+
+        Required:
+        - index finger extended
+        - middle finger extended
+        - ring finger folded
+        - pinky finger folded
         """
 
-        index_up = self.is_finger_up(landmarks, 8, 6, margin=0.05)
-        middle_up = self.is_finger_up(landmarks, 12, 10, margin=0.05)
+        INDEX_TIP = 8
+        INDEX_PIP = 6
+        INDEX_MCP = 5
 
-        ring_up = self.is_finger_up(landmarks, 16, 14, margin=0.03)
-        pinky_up = self.is_finger_up(landmarks, 20, 18, margin=0.03)
+        MIDDLE_TIP = 12
+        MIDDLE_PIP = 10
+        MIDDLE_MCP = 9
 
-        index_tip_y = landmarks[8].y
-        middle_tip_y = landmarks[12].y
-        ring_tip_y = landmarks[16].y
-        pinky_tip_y = landmarks[20].y
+        RING_TIP = 16
+        RING_PIP = 14
 
-        peace_shape_clear = (
-            index_tip_y < ring_tip_y - 0.06
-            and middle_tip_y < pinky_tip_y - 0.06
+        PINKY_TIP = 20
+        PINKY_PIP = 18
+
+        WRIST = 0
+
+        # Estimate hand size using wrist to middle knuckle
+        hand_size = abs(landmarks[WRIST].y - landmarks[MIDDLE_MCP].y)
+
+        # If the hand is tiny/unclear, ignore it
+        if hand_size < 0.05:
+            return False
+
+        # Smaller y means higher on the screen
+        index_extended = (
+            landmarks[INDEX_TIP].y < landmarks[INDEX_PIP].y - hand_size * 0.18
+            and landmarks[INDEX_TIP].y < landmarks[INDEX_MCP].y - hand_size * 0.30
         )
 
-        return index_up and middle_up and not ring_up and not pinky_up and peace_shape_clear
+        middle_extended = (
+            landmarks[MIDDLE_TIP].y < landmarks[MIDDLE_PIP].y - hand_size * 0.18
+            and landmarks[MIDDLE_TIP].y < landmarks[MIDDLE_MCP].y - hand_size * 0.30
+        )
+
+        ring_folded = landmarks[RING_TIP].y > landmarks[RING_PIP].y - hand_size * 0.02
+        pinky_folded = landmarks[PINKY_TIP].y > landmarks[PINKY_PIP].y - hand_size * 0.02
+
+        # Index and middle should be separated enough
+        finger_separation = abs(landmarks[INDEX_TIP].x - landmarks[MIDDLE_TIP].x)
+        fingers_separated = finger_separation > 0.025
+
+        # Ring/pinky tips should be clearly lower than index/middle tips
+        folded_lower = (
+            landmarks[RING_TIP].y > landmarks[INDEX_TIP].y + hand_size * 0.20
+            and landmarks[PINKY_TIP].y > landmarks[MIDDLE_TIP].y + hand_size * 0.20
+        )
+
+        return (
+            index_extended
+            and middle_extended
+            and ring_folded
+            and pinky_folded
+            and fingers_separated
+            and folded_lower
+        )
 
     def draw_hand_landmarks(self, frame, landmarks):
         height, width, _ = frame.shape
@@ -175,6 +213,16 @@ class HandDetector:
             cv2.circle(frame, point, 4, (0, 0, 255), -1)
 
     def fallback_green_box_detection(self, frame, protected_zone):
+        """
+        Fallback green-box detection is VISUAL ONLY.
+
+        It does NOT:
+        - disarm the system
+        - affect hand_in_zone
+        - affect hand_near_zone
+        - authorize peace sign
+        """
+
         fallback_boxes = []
         largest_area = 0
         fallback_detected = False
@@ -323,6 +371,7 @@ class HandDetector:
             2,
         )
 
+        # Fallback detection is visual only
         fallback_data = self.fallback_green_box_detection(frame, protected_zone)
 
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -344,15 +393,16 @@ class HandDetector:
             for hand_landmarks in result.hand_landmarks:
                 self.draw_hand_landmarks(frame, hand_landmarks)
 
+                # ONLY MediaPipe hand landmarks can trigger peace sign
                 if self.detect_peace_sign(hand_landmarks):
                     peace_sign_detected = True
 
                     cv2.putText(
                         frame,
                         "PEACE SIGN DETECTED",
-                        (20, 260),
+                        (20, 165),
                         cv2.FONT_HERSHEY_SIMPLEX,
-                        0.8,
+                        0.65,
                         (255, 0, 255),
                         2,
                     )
@@ -377,10 +427,9 @@ class HandDetector:
                     if self.point_near_rect(px, py, protected_zone):
                         hand_near_zone = True
 
-        if fallback_data["fallback_center_in_zone"]:
-            hand_in_zone = True
-        elif fallback_data["fallback_overlaps_zone"]:
-            hand_near_zone = True
+        # IMPORTANT:
+        # Do NOT let fallback/face/background affect hand_in_zone or hand_near_zone.
+        # Fallback is now visual only.
 
         rapid_motion = self.detect_rapid_motion(hand_centers)
 
