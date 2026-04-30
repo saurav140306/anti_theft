@@ -27,14 +27,13 @@ PROTECTED_ZONE_Y2_RATIO = 0.90
 # Fallback green-box detection
 # =========================
 # IMPORTANT:
-# Fallback is now VISUAL ONLY.
-# It should NOT disarm the alarm.
-# It should NOT affect hand_in_zone or hand_near_zone.
+# Fallback is VISUAL ONLY.
+# It does NOT disarm the alarm.
+# It does NOT affect hand_in_zone or hand_near_zone.
 
 SHOW_DEBUG_MASK = False
 SHOW_FALLBACK_DETECTION = False
 
-# Less sensitive fallback values in case you turn debug back on
 FALLBACK_MIN_AREA = 8000
 FALLBACK_THRESHOLD = 170
 
@@ -53,7 +52,7 @@ HAND_NEAR_ZONE_SCORE = 35
 RAPID_HAND_MOTION_SCORE = 25
 MULTIPLE_HANDS_SCORE = 15
 
-# Kept for compatibility, but fallback should not affect disarm
+# Fallback scores are intentionally 0 — fallback is visual only
 FALLBACK_DETECTION_SCORE = 0
 FALLBACK_ZONE_SCORE = 0
 
@@ -70,11 +69,32 @@ RAPID_MOTION_THRESHOLD_PIXELS = 45
 LOG_FILE = "hand_detection_events.csv"
 
 # =========================
-# ESP32 serial integration
+# ESP32 transport selection
+# =========================
+
+# Set USE_WIFI = True to connect over WiFi instead of serial.
+# When True, ESP32_WIFI_HOST and ESP32_WIFI_PORT are used.
+# When False, SERIAL_PORT and BAUD_RATE are used.
+USE_WIFI = False
+
+# =========================
+# ESP32 serial settings (USE_WIFI = False)
 # =========================
 
 SERIAL_PORT = "COM11"
 BAUD_RATE = 115200
+
+# =========================
+# ESP32 WiFi settings (USE_WIFI = True)
+# =========================
+
+# Set this to the IP address shown in the ESP32 serial monitor on boot.
+ESP32_WIFI_HOST = "192.168.1.100"
+ESP32_WIFI_PORT = 8888
+
+# =========================
+# Startup behaviour
+# =========================
 
 # Automatically arm ESP32 when Python starts
 AUTO_ARM_ON_START = True

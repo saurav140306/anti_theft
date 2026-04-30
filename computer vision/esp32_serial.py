@@ -41,7 +41,23 @@ class ESP32Serial:
             print("Close Arduino Serial Monitor and check SERIAL_PORT in config.py.")
             return False
 
+    def _try_reconnect(self):
+        """Attempt a single silent reconnect. Called automatically before sends."""
+        try:
+            print("Attempting to reconnect to ESP32...")
+            self.ser = serial.Serial(self.port, self.baud_rate, timeout=0.1)
+            time.sleep(1)
+            self.connected = True
+            print("ESP32 reconnected successfully.")
+        except Exception as e:
+            self.connected = False
+            print(f"Reconnect failed: {e}")
+
     def send_command(self, command):
+        # Try to reconnect once if disconnected before giving up
+        if not self.connected:
+            self._try_reconnect()
+
         if not self.connected or self.ser is None:
             print(f"ESP32 not connected. Could not send: {command}")
             return False

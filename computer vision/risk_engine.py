@@ -42,8 +42,11 @@ class RiskEngine:
             score += config.FALLBACK_ZONE_SCORE
             reasons.append("Fallback box overlaps protected zone")
 
+        # BUG FIX: was incorrectly using HAND_IN_ZONE_SCORE here,
+        # which allowed fallback detection to trigger ALARM state.
+        # Fallback is visual only — score contribution must be 0.
         if fallback_center_in_zone:
-            score += config.HAND_IN_ZONE_SCORE
+            score += config.FALLBACK_ZONE_SCORE
             reasons.append("Fallback box center inside protected zone")
 
         if rapid_motion:

@@ -3,12 +3,14 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 import numpy as np
+from pathlib import Path
 import config
 
 
 class HandDetector:
     def __init__(self):
-        self.model_path = "hand_landmarker.task"
+        # Use an absolute path so this works regardless of working directory
+        self.model_path = str(Path(__file__).parent / "hand_landmarker.task")
 
         base_options = python.BaseOptions(model_asset_path=self.model_path)
 
@@ -62,7 +64,6 @@ class HandDetector:
 
     def point_near_rect(self, x, y, rect, margin=70):
         x1, y1, x2, y2 = rect
-
         return (
             x1 - margin <= x <= x2 + margin
             and y1 - margin <= y <= y2 + margin
@@ -220,7 +221,7 @@ class HandDetector:
         - disarm the system
         - affect hand_in_zone
         - affect hand_near_zone
-        - authorize peace sign
+        - authorise peace sign
         """
 
         fallback_boxes = []
@@ -371,7 +372,7 @@ class HandDetector:
             2,
         )
 
-        # Fallback detection is visual only
+        # Fallback detection is visual only — does not affect risk score
         fallback_data = self.fallback_green_box_detection(frame, protected_zone)
 
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -428,8 +429,8 @@ class HandDetector:
                         hand_near_zone = True
 
         # IMPORTANT:
-        # Do NOT let fallback/face/background affect hand_in_zone or hand_near_zone.
-        # Fallback is now visual only.
+        # Fallback/face/background does NOT affect hand_in_zone or hand_near_zone.
+        # Fallback is visual only.
 
         rapid_motion = self.detect_rapid_motion(hand_centers)
 

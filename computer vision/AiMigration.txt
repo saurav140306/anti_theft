@@ -1,0 +1,20 @@
+You are helping me develop an anti-theft device system.
+
+Project structure:
+- ESP32 running Arduino code (handles sensors + alarm)
+- Python computer vision system (gesture/motion detection)
+- Communication between them (serial currently)
+
+Goals:
+1. Make system wireless (ESP32 WiFi/Bluetooth)
+2. Improve reliability (remove electrical noise issues)
+3. Auto re-arm system after 30 seconds without triggering alarm
+4. Eventually move to PCB
+
+Here is my full codebase:
+[paste files or link repo]
+
+I want you to:
+- Understand the architecture
+- Suggest improvements
+- Modify code safely without breaking integration
