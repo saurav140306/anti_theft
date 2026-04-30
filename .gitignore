@@ -1,3 +1,19 @@
 __pycache__/
 *.pyc
 *.csv
+
+# Virtual environment
+.venv/
+
+# MediaPipe model (large binary, shouldn't be in git)
+hand_landmarker.task
+
+# VS Code / editor settings
+.vscode/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Sensitive config (if you ever put WiFi credentials in here)
+config_local.py
