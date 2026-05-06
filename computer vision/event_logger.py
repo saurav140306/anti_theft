@@ -7,25 +7,25 @@ import config
 class EventLogger:
     def __init__(self):
         self.enabled = True
-        self.log_file = config.LOG_FILE
+        self.log_file = config.VISION_LOG_FILE
         self.create_file_if_needed()
 
     def create_file_if_needed(self):
         if not os.path.exists(self.log_file):
-            with open(self.log_file, mode="w", newline="") as file:
+            with open(self.log_file, mode="w", newline="", encoding="utf-8") as file:
                 writer = csv.writer(file)
                 writer.writerow([
-                    "timestamp",
-                    "state",
-                    "score",
-                    "reason",
-                    "num_hands",
-                    "hand_in_zone",
-                    "hand_near_zone",
-                    "peace_sign_detected",
-                    "rapid_motion",
-                    "fallback_detected",
-                    "largest_area",
+                    "record_timestamp_local",
+                    "risk_state",
+                    "risk_score",
+                    "risk_reason_summary",
+                    "hand_count_detected",
+                    "hand_center_in_protected_zone",
+                    "hand_near_protected_zone",
+                    "peace_sign_gesture_detected",
+                    "rapid_hand_motion_detected",
+                    "fallback_blob_detected_visual_only",
+                    "largest_fallback_contour_area_pixels",
                 ])
 
     def toggle_logging(self):
@@ -40,7 +40,7 @@ class EventLogger:
         if risk["state"] == "SAFE" and not detection.get("peace_sign_detected", False):
             return
 
-        with open(self.log_file, mode="a", newline="") as file:
+        with open(self.log_file, mode="a", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
             writer.writerow([
                 datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
