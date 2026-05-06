@@ -75,7 +75,7 @@ LOG_FILE = "hand_detection_events.csv"
 # Set USE_WIFI = True to connect over WiFi instead of serial.
 # When True, ESP32_WIFI_HOST and ESP32_WIFI_PORT are used.
 # When False, SERIAL_PORT and BAUD_RATE are used.
-USE_WIFI = False
+USE_WIFI = True
 
 # =========================
 # ESP32 serial settings (USE_WIFI = False)
@@ -89,7 +89,7 @@ BAUD_RATE = 115200
 # =========================
 
 # Set this to the IP address shown in the ESP32 serial monitor on boot.
-ESP32_WIFI_HOST = "192.168.1.100"
+ESP32_WIFI_HOST = "192.168.4.1"
 ESP32_WIFI_PORT = 8888
 
 # =========================

@@ -1,19 +1,21 @@
 // =====================================================
 // Nano ESP32 + MPU9250 + Buzzer Anti-Theft Alarm
-// Combined Serial + WiFi Version
+// Access Point + Serial Combined Version
 // Peace Sign Disarm + Auto Rearm After 30 Seconds
 // =====================================================
 
 #include <Wire.h>
 #include <MPU9250_asukiaaa.h>
 #include <WiFi.h>
-# include "secrets.h"
 
 // =====================================================
-// WiFi credentials — fill these in
+// Access Point credentials
 // =====================================================
 
+const char* AP_SSID     = "Anti_Theft_ESP32";
+const char* AP_PASSWORD = "antitheft123";
 
+// ESP32 IP is always 192.168.4.1 — no need to look it up
 
 // =====================================================
 // Settings
@@ -27,7 +29,6 @@
 #define STATUS_PRINT_DELAY_MS  500
 #define BUZZER_FREQUENCY       2000
 #define AUTO_REARM_DELAY_MS    30000
-#define WIFI_CONNECT_TIMEOUT   15000
 
 // =====================================================
 // Globals
@@ -69,7 +70,7 @@ void setup() {
 
   sendLine("============================================");
   sendLine("NANO ESP32 ANTI-THEFT SYSTEM STARTING");
-  sendLine("SERIAL + WIFI COMBINED MODE");
+  sendLine("ACCESS POINT + SERIAL COMBINED MODE");
   sendLine("============================================");
 
   connectWiFi();
@@ -126,33 +127,21 @@ void loop() {
 }
 
 // =====================================================
-// WiFi connection
+// Access Point setup
 // =====================================================
 
 void connectWiFi() {
-  Serial.print("Connecting to WiFi: ");
-  Serial.println(WIFI_SSID);
+  WiFi.softAP(AP_SSID, AP_PASSWORD);
 
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  unsigned long startTime = millis();
-
-  while (WiFi.status() != WL_CONNECTED) {
-    if (millis() - startTime > WIFI_CONNECT_TIMEOUT) {
-      Serial.println("WiFi timed out. Running in serial-only mode.");
-      wifiConnected = false;
-      return;
-    }
-    delay(500);
-    Serial.print(".");
-  }
-
-  Serial.println();
-  Serial.print("WiFi connected. IP: ");
-  Serial.println(WiFi.localIP());
-  Serial.print("TCP server started on port ");
-  Serial.println(TCP_PORT);
-  Serial.println("Copy the IP above into config.py as ESP32_WIFI_HOST");
+  Serial.println("Access Point started.");
+  Serial.print("Network name: ");
+  Serial.println(AP_SSID);
+  Serial.print("Password: ");
+  Serial.println(AP_PASSWORD);
+  Serial.print("ESP32 IP: ");
+  Serial.println(WiFi.softAPIP());
+  Serial.println("Connect your laptop to this network.");
+  Serial.println("Set ESP32_WIFI_HOST = \"192.168.4.1\" in config.py");
 
   server.begin();
   wifiConnected = true;
