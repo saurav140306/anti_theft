@@ -5,6 +5,7 @@ from camera_manager import CameraManager
 from hand_detector import HandDetector
 from risk_engine import RiskEngine
 from event_logger import EventLogger
+from telemetry_logger import TelemetryLogger
 
 if config.USE_WIFI:
     from esp32_wifi import ESP32WiFi
@@ -133,6 +134,7 @@ def main():
     detector = HandDetector()
     risk_engine = RiskEngine()
     logger = EventLogger()
+    telemetry_logger = TelemetryLogger()
 
     # Connect to ESP32 via WiFi or Serial based on config
     if config.USE_WIFI:
@@ -164,11 +166,13 @@ def main():
         return
 
     print("MediaPipe + ESP32 Peace Sign Disarm System Started")
+    print(f"Vision CSV: {config.VISION_LOG_FILE}")
+    print(f"IMU telemetry CSV: {config.IMU_TELEMETRY_LOG_FILE}")
     print(f"Transport: {'WiFi' if config.USE_WIFI else 'Serial'}")
     print("System arms automatically on startup.")
     print("Controls:")
     print("  q = quit")
-    print("  l = toggle logging")
+    print("  l = toggle CSV logging (vision + IMU telemetry)")
     print("  r = reset hand motion tracking")
     print("  d = toggle fallback debug display")
     print("  a = manually send ARM to ESP32")
@@ -189,9 +193,13 @@ def main():
         # Read and handle ESP32 messages
         for line in esp32.read_lines():
 
-            # Skip high-frequency telemetry lines — don't print to console
-            if line.startswith("TELEMETRY") or line.startswith("AX:") or line.startswith("BASELINE"):
-                # Parse re-arm countdown from telemetry if present
+            # High-frequency accelerometer / status lines: CSV only, no console spam
+            if (
+                line.startswith("TELEMETRY")
+                or line.startswith("AX:")
+                or line.startswith("BASELINE")
+            ):
+                telemetry_logger.try_log_line(line)
                 if "REARM_IN:" in line:
                     try:
                         rearm_countdown = int(line.split("REARM_IN:")[1].split("s")[0].strip())
@@ -303,7 +311,11 @@ def main():
 
         elif key == ord("l"):
             logging_status = logger.toggle_logging()
-            print(f"Logging {'enabled' if logging_status else 'disabled'}")
+            telemetry_logger.set_enabled(logging_status)
+            print(
+                f"CSV logging {'enabled' if logging_status else 'disabled'} "
+                f"({config.VISION_LOG_FILE}, {config.IMU_TELEMETRY_LOG_FILE})"
+            )
 
         elif key == ord("r"):
             detector.reset_motion_tracking()
