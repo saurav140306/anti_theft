@@ -20,7 +20,8 @@ def _find_float(line: str, label: str):
 
 
 def _find_yes_no(line: str, label: str):
-    m = re.search(rf"{re.escape(label)}:\s*(YES|NO)", line, re.IGNORECASE)
+    # Word boundary so "ARMED:" does not match inside "DISARMED:".
+    m = re.search(rf"\b{re.escape(label)}:\s*(YES|NO)", line, re.IGNORECASE)
     if not m:
         return None
     return m.group(1).upper() == "YES"

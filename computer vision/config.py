@@ -65,8 +65,13 @@ RAPID_MOTION_THRESHOLD_PIXELS = 45
 # =========================
 # Logging
 # =========================
+# Two CSV streams: camera/vision vs ESP32 IMU-style telemetry.
 
-LOG_FILE = "hand_detection_events.csv"
+VISION_LOG_FILE = "camera_vision_risk_events.csv"
+IMU_TELEMETRY_LOG_FILE = "esp32_imu_telemetry.csv"
+
+# Deprecated: use VISION_LOG_FILE. Kept for any external scripts.
+LOG_FILE = VISION_LOG_FILE
 
 # =========================
 # ESP32 transport selection
